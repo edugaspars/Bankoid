@@ -1,8 +1,9 @@
 import type { Cents } from '../lib/money';
 import { addMonths, monthDiff, type Month } from '../lib/month';
-import type { CardBill, Data, Debt, Plan } from './types';
+import type { CardBill, Data, Debt, Plan, Recurring } from './types';
 import { recurringAmount } from './recurring';
-import { dayToDayAverage } from './savings';
+import { cardSubscriptions, dayToDayAverage } from './savings';
+import { merchantKey, normalizeDesc } from './categorize';
 export { recurringAmount };
 import { splitInstallments } from '../lib/money';
 
@@ -84,6 +85,17 @@ export function planByMonth(plans: Plan[], m: Month): Cents {
   return t;
 }
 
+/** Soma do que entrou no extrato no mês e corresponde a esta entrada (nome, estabelecimento ou "salário"). */
+function actualCredit(data: Data, r: Recurring, m: Month): Cents | null {
+  const name = normalizeDesc(r.name);
+  const isSalary = /salari/.test(name);
+  const hits = data.txns.filter((t) => t.amount > 0 && t.date.startsWith(m) && (
+    (r.match && merchantKey(t.description) === r.match)
+    || (name.length >= 3 && normalizeDesc(t.description).includes(name))
+    || (isSalary && /salari/.test(normalizeDesc(`${t.description} ${t.memo ?? ''}`)))));
+  return hits.length ? hits.reduce((a, t) => a + t.amount, 0) : null;
+}
+
 export function debtAmount(d: Debt, m: Month): Cents {
   return d.payments[m] ?? 0;
 }
@@ -112,6 +124,8 @@ export function project(data: Data, opts: ProjectOptions): MonthProjection[] {
   const dueDay = data.cards[0]?.dueDay ?? 1;
 
   const avg = dayToDayAverage(data, today);
+  const subs = cardSubscriptions(data, today).monthly;
+  const lastBill = data.bills.reduce((m, b) => (b.dueMonth > m ? b.dueMonth : m), '');
   const startBalance = data.accounts.filter((a) => a.group !== 'reserva').reduce((s, a) => s + a.balance, 0);
   let saldoF = startBalance;
   let saldoV = startBalance;
@@ -125,7 +139,9 @@ export function project(data: Data, opts: ProjectOptions): MonthProjection[] {
     let restE = 0, restS = 0;
 
     for (const r of data.recurring) {
-      const v = recurringAmount(r, m);
+      let v = recurringAmount(r, m);
+      // entrada do mês atual que já caiu: vale o que entrou de verdade no extrato
+      if (isCur && r.type === 'entrada' && r.day < day) v = actualCredit(data, r, m) ?? v;
       if (!v) continue;
       lines.push({ label: r.name, amount: r.type === 'entrada' ? v : -v, kind: r.type === 'entrada' ? 'entrada' : 'fixa' });
       if (r.type === 'entrada') { entradas += v; if (pending(r.day)) restE += v; }
@@ -143,8 +159,11 @@ export function project(data: Data, opts: ProjectOptions): MonthProjection[] {
     const c = (cards.get(m) ?? 0) + pend;
     const pl = planByMonth(plans, m);
     if (c) lines.push({ label: 'Fatura do cartão', amount: -c, kind: 'cartao' });
+    // meses sem fatura ainda: as assinaturas do cartão continuam vindo
+    const sub = lastBill && m > lastBill ? subs : 0;
+    if (sub) lines.push({ label: 'Assinaturas no cartão', amount: -sub, kind: 'cartao' });
     if (pl) lines.push({ label: 'Compras parceladas planejadas', amount: -pl, kind: 'plano' });
-    cartao = c + pl;
+    cartao = c + pl + sub;
     if (pending(dueDay)) restS += cartao;
 
     const sobraFixos = entradas - fixas - dividas - cartao;

@@ -80,7 +80,7 @@ export function Projection({ go }: { go: (r: Route) => void }) {
 
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
               <div>
-                <div class="label">Na conta no fim do mês</div>
+                <div class="label">{data.accounts.some((a) => a.group === 'contas') ? 'Conta + separado, fim do mês' : 'Na conta no fim do mês'}</div>
                 <div class="mid">{brl(saldo(p))}</div>
               </div>
               <StatusPill p={p} mode={mode} />

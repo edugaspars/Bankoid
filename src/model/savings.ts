@@ -19,7 +19,7 @@ export const NOT_SPEND = /itau unibanco holding|fatura paga|pagamento de fatura|
 const near = (v: Cents, amount: Cents) => v > 0 && Math.abs(v - amount) <= Math.max(100, v * 0.04);
 
 /** Bate com uma conta fixa/dívida cadastrada? (nome, chave do extrato ou valor parecido) */
-export function isFixedMatch(data: Data, month: Month, description: string, amount: Cents): boolean {
+export function isFixedMatch(data: Data, month: Month, description: string, amount: Cents, byAmount = true): boolean {
   const nd = normalizeDesc(description);
   const mk = merchantKey(description);
   for (const r of data.recurring) {
@@ -27,11 +27,11 @@ export function isFixedMatch(data: Data, month: Month, description: string, amou
     // valor do mês (sem olhar a data de início: a conta já existia antes de ser cadastrada)
     const v = r.overrides[month] ?? r.amount;
     const name = normalizeDesc(r.name);
-    if ((name.length >= 3 && nd.includes(name)) || (r.match && r.match === mk) || near(v, amount)) return true;
+    if ((name.length >= 3 && nd.includes(name)) || (r.match && r.match === mk) || (byAmount && near(v, amount))) return true;
   }
   for (const d of data.debts) {
     const name = normalizeDesc(d.name);
-    if ((name.length >= 3 && nd.includes(name)) || near(d.payments[month] ?? 0, amount)) return true;
+    if ((name.length >= 3 && nd.includes(name)) || (byAmount && near(d.payments[month] ?? 0, amount))) return true;
   }
   return false;
 }
@@ -48,7 +48,9 @@ export function collectSpends(data: Data): Spend[] {
   const out: Spend[] = [];
   for (const b of data.bills) {
     b.items.forEach((it, index) => {
-      if (it.amount <= 0 || it.installment) return;
+      if (!it.amount || it.installment) return;
+      // conta fixa cobrada no cartão (ex.: TotalPass): só pelo nome, nunca por valor parecido
+      if (isFixedMatch(data, b.dueMonth, it.description, it.amount, false)) return;
       out.push({ month: b.dueMonth, description: it.description, amount: it.amount, category: it.category ?? categorize(it.description), source: 'cartao', oneOff: it.oneOff, ref: { kind: 'bill', id: b.id, index } });
     });
   }
@@ -109,8 +111,22 @@ export function completeMonths(data: Data, source: 'cartao' | 'conta', today: Da
 export interface DayToDay { cartao: Cents; conta: Cents; total: Cents; months: { cartao: Month[]; conta: Month[] } }
 
 /** Média do gasto do dia a dia nos últimos 3 meses completos, separada por cartão e conta. */
+/** Assinaturas no cartão contam como conta fixa (projeção), então saem do dia a dia. */
+export function cardSubscriptions(data: Data, today: Date): { keys: Set<string>; monthly: Cents; names: string[] } {
+  const keys = new Set(savingsReport(data, 3, today).subKeys);
+  const latest = [...data.bills].filter((b) => b.status === 'fechada').sort((a, b) => b.dueMonth.localeCompare(a.dueMonth))[0];
+  const items = (latest?.items ?? []).filter((i) => !i.installment && i.amount > 0 && keys.has(subKey(i.description))
+    && !isFixedMatch(data, latest.dueMonth, i.description, i.amount, false));
+  return { keys, monthly: items.reduce((a, i) => a + i.amount, 0), names: items.map((i) => prettyName(i.description)) };
+}
+
+function dayToDaySpends(data: Data, today: Date): Spend[] {
+  const { keys } = cardSubscriptions(data, today);
+  return collectSpends(data).filter((s) => !(s.source === 'cartao' && keys.has(subKey(s.description))));
+}
+
 export function dayToDayAverage(data: Data, today: Date): DayToDay {
-  const spends = collectSpends(data);
+  const spends = dayToDaySpends(data, today);
   const mc = completeMonths(data, 'cartao', today);
   const mt = completeMonths(data, 'conta', today);
   const avg = (src: 'cartao' | 'conta', ms: Month[]) =>
@@ -127,6 +143,8 @@ export interface SavingsReport {
   months: Month[];
   subscriptions: Subscription[];
   subscriptionsMonthly: Cents;
+  /** chaves (subKey) das assinaturas detectadas */
+  subKeys: string[];
   categories: CategorySpend[];
 }
 
@@ -191,7 +209,7 @@ export function savingsReport(data: Data, window = 3, today = new Date()): Savin
   });
   categories.sort((a, b) => Number(a.essential || a.noCut) - Number(b.essential || b.noCut) || b.monthly - a.monthly);
 
-  return { months, subscriptions: subs, subscriptionsMonthly: subs.reduce((a, s) => a + s.monthly, 0), categories };
+  return { months, subscriptions: subs, subscriptionsMonthly: subs.reduce((a, s) => a + s.monthly, 0), categories, subKeys: [...subKeys] };
 }
 
 /** chave de agrupamento: o nome legível (junta "ANTHR OPIC* CLAU DE" e "ANTHROPIC* CLAUDE") */
@@ -207,6 +225,6 @@ export function prettyName(desc: string): string {
 export function dayToDayItems(data: Data, today: Date): { items: Spend[]; months: { cartao: Month[]; conta: Month[] } } {
   const mc = completeMonths(data, 'cartao', today);
   const mt = completeMonths(data, 'conta', today);
-  const items = collectSpends(data).filter((s) => (s.source === 'cartao' ? mc : mt).includes(s.month));
+  const items = dayToDaySpends(data, today).filter((s) => (s.source === 'cartao' ? mc : mt).includes(s.month));
   return { items: items.sort((a, b) => b.amount - a.amount), months: { cartao: mc, conta: mt } };
 }
