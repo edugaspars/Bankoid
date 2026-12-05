@@ -7,7 +7,7 @@ import { Savings } from './screens/Savings';
 import { Import } from './screens/Import';
 import { Settings } from './screens/Settings';
 import { initSync } from './sync/drive';
-import { LiquidGlassFilter, useLiquidGlass } from './ui/LiquidGlass';
+import { NavBar } from './ui/NavBar';
 
 export type Tab = 'inicio' | 'projecao' | 'economizar' | 'importar';
 export type Route = Tab | 'ajustes';
@@ -34,8 +34,6 @@ export function App() {
     return () => removeEventListener('hashchange', h);
   }, []);
 
-  const glass = useLiquidGlass('.nav-in');
-
   const go = (r: Route) => {
     location.hash = r;
     scrollTo(0, 0);
@@ -50,18 +48,7 @@ export function App() {
         {route === 'importar' && <Import go={go} />}
         {route === 'ajustes' && <Settings go={go} />}
       </main>
-      <nav class="nav" aria-label="Principal">
-        {glass && <LiquidGlassFilter {...glass} />}
-        <div class={`nav-in ${glass ? 'lg' : ''}`}>
-          {(() => { const i = TABS.findIndex(([t]) => t === route); return i >= 0 ? <span class="nav-lens" style={{ transform: `translateX(${i * 100}%)` }} /> : null; })()}
-          {TABS.map(([t, label, Icon]) => (
-            <button key={t} aria-current={route === t ? 'page' : undefined} onClick={() => go(t)}>
-              <Icon />
-              {label}
-            </button>
-          ))}
-        </div>
-      </nav>
+      <NavBar tabs={TABS} route={route} go={go} />
     </>
   );
 }

@@ -32,7 +32,7 @@ Vite + Preact + TypeScript, vite-plugin-pwa, vitest. pdfjs-dist (PDF), tesseract
 `read.ts` lê o arquivo → `itau.ts` / `parse.ts` / `schedule.ts` / `xlsx.ts` interpretam → `apply.ts` (`prepare` mostra a conferência sem duplicar; `commit` grava). `quick.ts` lê texto colado para lançamentos rápidos.
 
 ## Telas (`src/screens/`)
-Início (`Home`), Projeção (`Projection`, `SimSheet`, `DayToDaySheet`), Economizar (`Savings`), Importar (`Import`), Ajustes (`Settings`), folhas de edição (`AccountSheet`, `RecurringSheet`, `DebtSheet`, `QuickSheet`, `EntriesSheet`). Componentes base em `src/ui/kit.tsx`; vidro da barra em `src/ui/LiquidGlass.tsx`.
+Início (`Home`), Projeção (`Projection`, `SimSheet`, `DayToDaySheet`), Economizar (`Savings`), Importar (`Import`), Ajustes (`Settings`), folhas de edição (`AccountSheet`, `RecurringSheet`, `DebtSheet`, `QuickSheet`, `EntriesSheet`). Componentes base em `src/ui/kit.tsx`; barra inferior em `src/ui/NavBar.tsx` (toque, arrastar com gota de lupa, pílula que estica) e vidro em `src/ui/LiquidGlass.tsx` (mapa de refração por lei de Snell + brilho especular em canvas; refração só em Chromium via `backdrop-filter: url()`, nos outros fica desfoque).
 
 ## Estado e sync
 `src/store.ts` (estado único, `update(fn)`, `migrate()` para dados antigos), `src/sync/drive.ts` (OAuth no navegador, arquivo `bankoid.json` no appDataFolder, o mais recente vence, backup local antes de trocar).
