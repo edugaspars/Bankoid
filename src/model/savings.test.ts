@@ -44,3 +44,19 @@ describe('niceName', () => {
     expect(niceName('KEETA DELIVERY BRAZIL LTDA')).toBe('Keeta');
   });
 });
+
+describe('PIX devolvido', () => {
+  it('anula a saída do mesmo valor', async () => {
+    const { emptyData } = await import('./types');
+    const { collectSpends } = await import('./savings');
+    const d = emptyData();
+    d.accounts.push({ id: 'a', name: 'Conta', group: 'corrente', balance: 0, updatedAt: '' });
+    d.txns.push(
+      { id: '1', accountId: 'a', date: '2026-10-08', description: 'LOJA PAGAMENTOS LTDA', amount: -50000, key: '1' },
+      { id: '2', accountId: 'a', date: '2026-10-09', description: 'LOJA PAGAMENTOS LTDA', memo: 'PIX DEVOLVIDO', amount: 50000, key: '2' },
+      { id: '3', accountId: 'a', date: '2026-10-09', description: 'OUTRA LOJA', amount: -50000, key: '3' },
+    );
+    const s = collectSpends(d).filter((x) => x.source === 'conta');
+    expect(s.map((x) => x.ref.kind === 'txn' && x.ref.id)).toEqual(['3']);
+  });
+});
