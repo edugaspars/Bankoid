@@ -210,3 +210,5 @@ button.row:active { background: var(--bg); }
 .entry .t small { display: block; color: var(--muted); font-size: 12px; }
 .entry .v { font-weight: 650; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .entry .v.pos { color: var(--blue); }
+.seg.wrap { flex-wrap: wrap; }
+.seg.wrap button { flex: 1 1 auto; padding: 10px 12px; }

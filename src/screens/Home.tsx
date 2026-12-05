@@ -10,7 +10,7 @@ import { Empty } from '../ui/kit';
 import { IChevron, IPlus, IWallet } from '../ui/icons';
 import { AccountSheet } from './AccountSheet';
 import { QuickSheet } from './QuickSheet';
-import { EntriesSheet } from './EntriesSheet';
+import { EntriesSheet, entriesByMonth, entrySources } from './EntriesSheet';
 import { update } from '../store';
 import { formatDate } from '../lib/month';
 import { StatusPill } from './Projection';
@@ -21,7 +21,8 @@ export function Home({ go }: { go: (r: Route) => void }) {
   const data = useData();
   const [edit, setEdit] = useState<Account | 'new' | null>(null);
   const [quick, setQuick] = useState(false);
-  const [entries, setEntries] = useState(false);
+  const [entries, setEntries] = useState<string | null>(null);
+  const sources = entrySources(data);
   const sum = (g: AccountGroup) => data.accounts.filter((a) => a.group === g).reduce((s, a) => s + a.balance, 0);
   const total = data.accounts.reduce((s, a) => s + a.balance, 0);
   const groups = (['corrente', 'contas', 'reserva'] as AccountGroup[]).filter((g) => data.accounts.some((a) => a.group === g));
@@ -90,8 +91,30 @@ export function Home({ go }: { go: (r: Route) => void }) {
             </div>
             <p class="small" style={{ textAlign: 'center' }}>Toque num saldo para atualizar</p>
 
+            {sources.length > 0 && (
+              <>
+                <div class="section-title">Lançamentos</div>
+                <div class="card tight">
+                  {sources.map(([id, name]) => {
+                    const by = entriesByMonth(data, id);
+                    const m = [...by.keys()].sort().pop()!;
+                    const out = (by.get(m) ?? []).filter((l) => l.amount < 0);
+                    return (
+                      <button key={id} class="row" onClick={() => setEntries(id)}>
+                        <div class="grow">
+                          <div style={{ fontWeight: 600 }}>{name}</div>
+                          <div class="small">{id === 'cartao' ? `Fatura de ${monthName(m)}` : monthName(m)} · {out.length} {id === 'cartao' ? (out.length === 1 ? 'compra' : 'compras') : (out.length === 1 ? 'saída' : 'saídas')}</div>
+                        </div>
+                        <span class="val">{brl(out.reduce((s, l) => s - l.amount, 0))}</span>
+                        <IChevron />
+                      </button>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+
             <div class="stack">
-              <button class="btn ghost" onClick={() => setEntries(true)}>Ver lançamentos</button>
               <button class="btn ghost" onClick={() => setQuick(true)}><IPlus size={18} /> Lançar gasto do dia</button>
             </div>
             {data.pending.length > 0 && (
@@ -119,7 +142,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
           </div>
         </div>
       )}
-      {entries && <EntriesSheet onClose={() => setEntries(false)} />}
+      {entries && <EntriesSheet initial={entries} onClose={() => setEntries(null)} />}
       {quick && <QuickSheet onClose={() => setQuick(false)} />}
       {edit && <AccountSheet account={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} />}
     </>

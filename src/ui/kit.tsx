@@ -73,9 +73,9 @@ export function Switch({ on, onChange, label }: { on: boolean; onChange: (v: boo
   return <button class="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
 }
 
-export function Seg<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+export function Seg<T extends string>({ value, options, onChange, wide }: { value: T; options: [T, string][]; onChange: (v: T) => void; wide?: boolean }) {
   return (
-    <div class="seg" role="group">
+    <div class={wide ? 'seg wrap' : 'seg'} role="group">
       {options.map(([v, l]) => <button key={v} aria-pressed={v === value} onClick={() => onChange(v)}>{l}</button>)}
     </div>
   );
