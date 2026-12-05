@@ -12,7 +12,7 @@ export const ESSENTIAL: ReadonlySet<string> = new Set(['Mercado', 'Farmácia e s
 export const NO_CUT: ReadonlySet<string> = new Set(['PIX para pessoas']);
 
 const RULES: [Category, RegExp][] = [
-  ['Assinaturas', /netflix|spotify|youtube|google ?one|google storage|claude|anthropic|openai|chatgpt|disney|hbo|\bmax\b|prime ?video|amazon ?prime|apple\.com|icloud|deezer|globoplay|paramount|crunchyroll|xbox|playstation|psn|steam|microsoft ?365|adobe|canva|notion|github|dropbox|tidal|kindle unl|audible|skeelo|smart ?fit|totalpass|gympass|wellhub/i],
+  ['Assinaturas', /netflix|spotify|youtube|google ?one|google storage|claude|anthropic|openai|chatgpt|disney|hbo|\bmax\b|prime ?video|amazon ?prime|apple\.com|icloud|deezer|globoplay|paramount|crunchyroll|xbox|playstation|psn|steam|microsoft ?365|adobe|canva|notion|github|dropbox|tidal|kindle unl|audible|skeelo|smart ?fit|total ?pass|gympass|wellhub/i],
   ['Pet', /petz|cobasi|pet ?center|petshop|pet shop|ra[cç][aã]o/i],
   ['Delivery', /ifood|99 ?food|rappi|ze ?delivery|z[eé] delivery|aiqfome|james ?delivery|keeta/i],
   ['Transporte', /uber|\b99\b|99 ?app|99 ?pop|99 ?taxi|cabify|indrive|metr[oô]|sptrans|bilhete|pedagio|ped[aá]gio|sem ?parar|conectcar|veloe|estacion/i],

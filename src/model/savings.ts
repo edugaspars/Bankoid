@@ -1,5 +1,5 @@
 import type { Cents } from '../lib/money';
-import { monthDiff, type Month } from '../lib/month';
+import { addMonths, monthDiff, monthOf, type Month } from '../lib/month';
 import { categorize, ESSENTIAL, merchantKey, NO_CUT, normalizeDesc } from './categorize';
 import type { Data } from './types';
 import { niceName } from './names';
@@ -136,7 +136,7 @@ export function dayToDayAverage(data: Data, today: Date): DayToDay {
   return { cartao, conta, total: cartao + conta, months: { cartao: mc, conta: mt } };
 }
 
-export interface Subscription { name: string; monthly: Cents; yearly: Cents; months: number }
+export interface Subscription { name: string; monthly: Cents; yearly: Cents; months: number; /** não veio na última fatura/extrato: parou ou pulou o mês */ stopped?: boolean }
 export interface CategorySpend { category: string; monthly: Cents; essential: boolean; noCut: boolean; top: { name: string; monthly: Cents }[] }
 
 export interface SavingsReport {
@@ -179,10 +179,19 @@ export function savingsReport(data: Data, window = 3, today = new Date()): Savin
     // repetição só conta como assinatura no cartão (PIX para pessoas não é assinatura)
     const recurring = ms.size >= 2 && similar && l.length === ms.size && l.every((s) => s.source === 'cartao');
     if (isSubCat || recurring) {
-      const latest = [...l].sort((a, b) => monthDiff(b.month, a.month))[0];
-      subs.push({ name: prettyName(latest.description), monthly: latest.amount, yearly: latest.amount * 12, months: ms.size });
+      const latest = [...l].sort((a, b) => b.month.localeCompare(a.month))[0]; // mais recente
+      const lastOfSource = (latest.source === 'cartao' ? mc : mt).slice(-1)[0];
+      subs.push({ name: prettyName(latest.description), monthly: latest.amount, yearly: latest.amount * 12, months: ms.size, stopped: !!lastOfSource && latest.month < lastOfSource });
       subKeys.add(k);
     }
+  }
+  // assinaturas cadastradas como conta fixa (ex.: TotalPass no PIX) também aparecem aqui, uma vez só
+  for (const r of data.recurring) {
+    if (r.type !== 'saida' || categorize(r.name) !== 'Assinaturas') continue;
+    const k = subKey(r.name);
+    if (subKeys.has(k) || subs.some((x) => subKey(x.name) === k)) continue;
+    const v = r.overrides[addMonths(monthOf(today), 0)] ?? r.amount;
+    subs.push({ name: r.name, monthly: v, yearly: v * 12, months: 0 });
   }
   subs.sort((a, b) => b.monthly - a.monthly);
 
@@ -209,7 +218,7 @@ export function savingsReport(data: Data, window = 3, today = new Date()): Savin
   });
   categories.sort((a, b) => Number(a.essential || a.noCut) - Number(b.essential || b.noCut) || b.monthly - a.monthly);
 
-  return { months, subscriptions: subs, subscriptionsMonthly: subs.reduce((a, s) => a + s.monthly, 0), categories, subKeys: [...subKeys] };
+  return { months, subscriptions: subs, subscriptionsMonthly: subs.filter((x) => !x.stopped).reduce((a, s) => a + s.monthly, 0), categories, subKeys: [...subKeys] };
 }
 
 /** chave de agrupamento: o nome legível (junta "ANTHR OPIC* CLAU DE" e "ANTHROPIC* CLAUDE") */

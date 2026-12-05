@@ -46,8 +46,8 @@ export function Savings({ go }: { go: (r: Route) => void }) {
           <div class="card tight">
             {r.subscriptions.length === 0 && <div class="row muted">Nenhuma cobrança repetida encontrada</div>}
             {r.subscriptions.map((s) => (
-              <div key={s.name} class="row">
-                <div class="grow"><div style={{ fontWeight: 600 }}>{s.name}</div><div class="small">{brl(s.yearly)} por ano</div></div>
+              <div key={s.name} class="row" style={{ opacity: s.stopped ? 0.55 : 1 }}>
+                <div class="grow"><div style={{ fontWeight: 600 }}>{s.name}</div><div class="small">{s.stopped ? 'Não veio no último mês' : `${brl(s.yearly)} por ano`}</div></div>
                 <span class="val">{brl(s.monthly)}</span>
               </div>
             ))}
