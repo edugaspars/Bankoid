@@ -53,7 +53,8 @@ export function collectSpends(data: Data): Spend[] {
     });
   }
   const ignored = new Set(data.accounts.filter((a) => a.ignoreSpending).map((a) => a.id));
-  const cands = data.txns.filter((t) => t.amount < 0 && !ignored.has(t.accountId) && !isTransfer(data, t));
+  const refunded = refundedIds(data);
+  const cands = data.txns.filter((t) => t.amount < 0 && !ignored.has(t.accountId) && !isTransfer(data, t) && !refunded.has(t.id));
   // estabelecimento que bateu com conta fixa em 2+ meses: todas as cobranças dele são da conta fixa
   const fixedMonths = new Map<string, Set<Month>>();
   for (const t of cands) {
@@ -70,6 +71,29 @@ export function collectSpends(data: Data): Spend[] {
     out.push({ month, description: t.description, amount: -t.amount, category: t.category ?? categorize(t.description, t.memo), source: 'conta', oneOff: t.oneOff, ref: { kind: 'txn', id: t.id } });
   }
   return out;
+}
+
+const REFUND = /devolvid|devolu[cç]|estorn|reembols/i;
+const DAY = 864e5;
+
+/**
+ * PIX devolvido / estorno que entrou na conta anula a saída correspondente (mesmo valor, até 30 dias antes).
+ * Prefere a saída do mesmo estabelecimento; senão, a mais próxima no tempo com o mesmo valor.
+ */
+export function refundedIds(data: Data): Set<string> {
+  const used = new Set<string>();
+  const refunds = data.txns.filter((t) => t.amount > 0 && REFUND.test(`${t.description} ${t.memo ?? ''}`)).sort((a, b) => a.date.localeCompare(b.date));
+  for (const r of refunds) {
+    const rd = +new Date(r.date);
+    const opts = data.txns.filter((t) => t.accountId === r.accountId && t.amount === -r.amount && !used.has(t.id)
+      && rd - +new Date(t.date) >= -DAY && rd - +new Date(t.date) <= 30 * DAY);
+    if (!opts.length) continue;
+    const k = merchantKey(r.description);
+    const best = opts.find((t) => merchantKey(t.description) === k)
+      ?? opts.sort((a, b) => Math.abs(rd - +new Date(a.date)) - Math.abs(rd - +new Date(b.date)))[0];
+    used.add(best.id);
+  }
+  return used;
 }
 
 /** Meses completos com dados de cada fonte (ignora fatura aberta e o mês corrente do extrato) */
