@@ -177,3 +177,20 @@ describe('parcelas futuras do cartão', () => {
     expect(m.get('2027-03')).toBe(20000);
   });
 });
+
+describe('entrada do mês atual já recebida', () => {
+  it('usa o salário real perto do dia e não soma o 13º de outra entrada', () => {
+    const d: Data = emptyData();
+    d.accounts.push({ id: 'a', name: 'Conta', group: 'corrente', balance: 0, updatedAt: '' });
+    d.recurring.push(
+      { id: 's', name: 'Salário', type: 'entrada', amount: 500000, day: 1, from: '2026-01', overrides: {} },
+      { id: 't', name: '13º', type: 'entrada', amount: 300000, day: 18, from: '2026-12', until: '2026-12', overrides: {} },
+    );
+    d.txns.push(
+      { id: '1', accountId: 'a', date: '2026-12-01', description: 'EMPRESA X', memo: 'SALÁRIO', amount: 360000, key: '1' },
+      { id: '2', accountId: 'a', date: '2026-12-18', description: 'EMPRESA X', memo: 'SALÁRIO', amount: 250000, key: '2' },
+    );
+    const [dez] = project(d, { today: new Date('2026-12-20T12:00:00'), months: 1 });
+    expect(dez.entradas).toBe(360000 + 300000);
+  });
+});

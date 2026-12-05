@@ -85,14 +85,25 @@ export function planByMonth(plans: Plan[], m: Month): Cents {
   return t;
 }
 
-/** Soma do que entrou no extrato no mês e corresponde a esta entrada (nome, estabelecimento ou "salário"). */
+/**
+ * Soma do que entrou no extrato no mês e corresponde a esta entrada.
+ * Casa pelo nome ou estabelecimento; para "salário", também por créditos com "salário" no texto,
+ * mas só perto do dia cadastrado (até 5 dias depois) e que não pertençam a outra entrada (ex.: 13º).
+ */
 function actualCredit(data: Data, r: Recurring, m: Month): Cents | null {
-  const name = normalizeDesc(r.name);
-  const isSalary = /salari/.test(name);
-  const hits = data.txns.filter((t) => t.amount > 0 && t.date.startsWith(m) && (
-    (r.match && merchantKey(t.description) === r.match)
-    || (name.length >= 3 && normalizeDesc(t.description).includes(name))
-    || (isSalary && /salari/.test(normalizeDesc(`${t.description} ${t.memo ?? ''}`)))));
+  const own = (x: Recurring, t: { description: string }) => {
+    const n = normalizeDesc(x.name);
+    return (x.match && merchantKey(t.description) === x.match) || (n.length >= 3 && normalizeDesc(t.description).includes(n));
+  };
+  const others = data.recurring.filter((x) => x.id !== r.id && x.type === 'entrada');
+  const isSalary = /salari/.test(normalizeDesc(r.name));
+  const hits = data.txns.filter((t) => {
+    if (t.amount <= 0 || !t.date.startsWith(m)) return false;
+    if (own(r, t)) return true;
+    if (!isSalary || others.some((x) => own(x, t))) return false;
+    const d = +t.date.slice(8, 10);
+    return d >= r.day - 2 && d <= r.day + 5 && /salari/.test(normalizeDesc(`${t.description} ${t.memo ?? ''}`));
+  });
   return hits.length ? hits.reduce((a, t) => a + t.amount, 0) : null;
 }
 
