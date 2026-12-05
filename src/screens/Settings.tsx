@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import type { Route } from '../app';
 import { getData, replaceAll, update, useData } from '../store';
-import { disconnect, login, syncNow, useSync } from '../sync/drive';
+import { disconnect, login, sendDiagnostic, syncNow, useDiag, useSync } from '../sync/drive';
 import { Top } from '../ui/Top';
 import { Seg, Sheet, TextInput } from '../ui/kit';
 import { ICloud } from '../ui/icons';
@@ -10,6 +10,7 @@ import { emptyData } from '../model/types';
 export function Settings({ go }: { go: (r: Route) => void }) {
   const data = useData();
   const sync = useSync();
+  const diag = useDiag();
   const [card, setCard] = useState(false);
   const [wipe, setWipe] = useState(false);
 
@@ -70,6 +71,17 @@ export function Settings({ go }: { go: (r: Route) => void }) {
           <div class="grow" style={{ fontWeight: 600 }}>Restaurar de uma cópia</div>
           <input type="file" accept="application/json,.json" hidden onChange={(e) => { const f = (e.target as HTMLInputElement).files?.[0]; if (f) importJson(f); }} />
         </label>
+        {sync.available && (
+          <button class="row" disabled={diag.state === 'sending'} onClick={() => sendDiagnostic()}>
+            <div class="grow">
+              <div style={{ fontWeight: 600 }}>Enviar cópia para diagnóstico</div>
+              <div class="small">
+                {diag.state === 'sending' ? 'Enviando...' : diag.state === 'erro' ? 'Não deu certo. Tente de novo.'
+                  : diag.at ? `No seu Drive, pasta Bankoid · ${new Date(diag.at).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}` : 'Vai para a pasta Bankoid do seu Drive'}
+              </div>
+            </div>
+          </button>
+        )}
         <button class="row red" onClick={() => setWipe(true)}><div class="grow" style={{ fontWeight: 600 }}>Apagar tudo deste aparelho</div></button>
       </div>
       <p class="small" style={{ textAlign: 'center' }}>Bankoid · sem anúncios, sem IA, sem servidor</p>
