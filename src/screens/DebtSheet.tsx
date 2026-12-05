@@ -3,7 +3,7 @@ import { update } from '../store';
 import { brl, parseBRL, type Cents } from '../lib/money';
 import { addMonths, monthOf, monthShort, type Month } from '../lib/month';
 import { uid, type Debt } from '../model/types';
-import { MoneyInput, Seg, Sheet, TextInput } from '../ui/kit';
+import { CentsField, MoneyInput, Seg, Sheet, TextInput } from '../ui/kit';
 
 /**
  * Financiamento/parcelamento com valor por mês editável.
@@ -87,14 +87,7 @@ export function DebtSheet({ debt, onClose }: { debt?: Debt; onClose: () => void 
         {months.map((m) => (
           <div key={m} class="row" style={{ padding: '6px 16px' }}>
             <div class="grow">{monthShort(m)}</div>
-            <input
-              class="input" style={{ maxWidth: 150, textAlign: 'right', minHeight: 44 }} inputMode="decimal" placeholder="0,00"
-              value={payments[m] ? brl(payments[m]).replace('R$', '').trim() : ''}
-              onChange={(e) => {
-                const v = parseBRL((e.target as HTMLInputElement).value);
-                setPayments({ ...payments, [m]: v ? Math.abs(v) : 0 });
-              }}
-            />
+            <CentsField class="input" style={{ maxWidth: 160, textAlign: 'right', minHeight: 44 }} ariaLabel={monthShort(m)} value={payments[m] ?? 0} onChange={(v) => setPayments((p) => ({ ...p, [m]: v }))} />
           </div>
         ))}
       </div>

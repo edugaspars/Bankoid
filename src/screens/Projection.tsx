@@ -134,11 +134,13 @@ export function Projection({ go }: { go: (r: Route) => void }) {
               </div>
             ))}
           </div>
-          <div class="split" style={{ marginTop: 8 }}>
-            <button class="btn ghost" onClick={() => setSheet({ type: 'entrada' })}><IPlus size={18} /> Entrada</button>
-            <button class="btn ghost" onClick={() => setSheet({ type: 'saida' })}><IPlus size={18} /> Conta fixa</button>
+          <div class="stack">
+            <div class="split">
+              <button class="btn ghost" onClick={() => setSheet({ type: 'entrada' })}><IPlus size={18} /> Entrada</button>
+              <button class="btn ghost" onClick={() => setSheet({ type: 'saida' })}><IPlus size={18} /> Conta fixa</button>
+            </div>
+            <button class="btn ghost" onClick={() => setSheet({ d: undefined })}><IPlus size={18} /> Financiamento ou parcelamento</button>
           </div>
-          <button class="btn ghost" style={{ marginTop: 8 }} onClick={() => setSheet({ d: undefined })}><IPlus size={18} /> Financiamento ou parcelamento</button>
         </div>
       </div>
 

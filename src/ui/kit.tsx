@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
-import { brl, parseBRL, type Cents } from '../lib/money';
+import { useEffect } from 'preact/hooks';
+import { brl, type Cents } from '../lib/money';
 
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ComponentChildren }) {
   useEffect(() => {
@@ -20,25 +20,42 @@ export function Sheet({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-/** Campo de dinheiro: mostra "1.234,56" e devolve centavos */
+/** Formata centavos como no PIX: digitar 1, 5, 0 mostra R$ 1,50 */
+export function maskCents(c: Cents): string {
+  return brl(c).replace(/\u00a0/g, ' ');
+}
+export function digitsToCents(s: string): Cents {
+  const d = s.replace(/\D/g, '').slice(0, 13);
+  return d ? Number(d) : 0;
+}
+
+/** Campo de dinheiro estilo PIX: os números entram pelos centavos; teclado numérico no celular */
+export function CentsField({ value, onChange, class: cls = 'input money', style, ariaLabel, autoFocus }: { value: Cents; onChange: (c: Cents) => void; class?: string; style?: Record<string, string | number>; ariaLabel?: string; autoFocus?: boolean }) {
+  return (
+    <input
+      class={cls}
+      style={style}
+      inputMode="numeric"
+      aria-label={ariaLabel}
+      autoFocus={autoFocus}
+      value={maskCents(value)}
+      onInput={(e) => {
+        const el = e.target as HTMLInputElement;
+        const c = digitsToCents(el.value);
+        el.value = maskCents(c);
+        el.setSelectionRange(el.value.length, el.value.length);
+        onChange(c);
+      }}
+      onFocus={(e) => { const el = e.target as HTMLInputElement; requestAnimationFrame(() => el.setSelectionRange(el.value.length, el.value.length)); }}
+    />
+  );
+}
+
 export function MoneyInput({ value, onChange, label, autoFocus }: { value: Cents; onChange: (c: Cents) => void; label: string; autoFocus?: boolean }) {
-  const [text, setText] = useState(value ? brl(value).replace('R$', '').trim() : '');
   return (
     <label class="field">
       <span>{label}</span>
-      <input
-        class="input money"
-        inputMode="decimal"
-        placeholder="0,00"
-        value={text}
-        autoFocus={autoFocus}
-        onInput={(e) => {
-          const t = (e.target as HTMLInputElement).value;
-          setText(t);
-          const c = parseBRL(t);
-          onChange(c ?? 0);
-        }}
-      />
+      <CentsField value={value} onChange={onChange} autoFocus={autoFocus} />
     </label>
   );
 }
