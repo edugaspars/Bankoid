@@ -1,7 +1,6 @@
 import type { Cents } from '../lib/money';
 import { monthDiff, type Month } from '../lib/month';
-import { categorize, ESSENTIAL, NO_CUT, normalizeDesc } from './categorize';
-import { recurringAmount } from './recurring';
+import { categorize, ESSENTIAL, merchantKey, NO_CUT, normalizeDesc } from './categorize';
 import type { Data } from './types';
 import { niceName } from './names';
 
@@ -13,22 +12,26 @@ import { niceName } from './names';
  * - contas fixas e dívidas cadastradas (mesmo nome ou mesmo valor no mês)
  * - parcelas no cartão (já projetadas mês a mês)
  */
-export interface Spend { month: Month; description: string; amount: Cents; category: string; source: 'cartao' | 'conta' }
+export interface Spend { month: Month; description: string; amount: Cents; category: string; source: 'cartao' | 'conta'; oneOff?: boolean; ref: { kind: 'txn'; id: string } | { kind: 'bill'; id: string; index: number } }
 
 export const NOT_SPEND = /itau unibanco holding|fatura paga|pagamento de fatura|resgate|pagamento.*fatura|pag(to)? fatura|fatura cart|pagto cart|itau ?card|cart[aã]o de cr[eé]dito|transf.*mesma titularidade|aplica[cç][aã]o|aplic\b|resgate|rende ?f[aá]cil|cofrinho|poupan[cç]a|invest|cdb|tesouro|pr[oó]pria|mesma titularidade|entre contas/i;
 
+const near = (v: Cents, amount: Cents) => v > 0 && Math.abs(v - amount) <= Math.max(100, v * 0.04);
+
+/** Bate com uma conta fixa/dívida cadastrada? (nome, chave do extrato ou valor parecido) */
 export function isFixedMatch(data: Data, month: Month, description: string, amount: Cents): boolean {
   const nd = normalizeDesc(description);
-  const near = (v: Cents) => v > 0 && Math.abs(v - amount) <= Math.max(100, v * 0.02);
+  const mk = merchantKey(description);
   for (const r of data.recurring) {
     if (r.type !== 'saida') continue;
-    const v = recurringAmount(r, month);
+    // valor do mês (sem olhar a data de início: a conta já existia antes de ser cadastrada)
+    const v = r.overrides[month] ?? r.amount;
     const name = normalizeDesc(r.name);
-    if ((name.length >= 3 && nd.includes(name)) || near(v)) return true;
+    if ((name.length >= 3 && nd.includes(name)) || (r.match && r.match === mk) || near(v, amount)) return true;
   }
   for (const d of data.debts) {
     const name = normalizeDesc(d.name);
-    if ((name.length >= 3 && nd.includes(name)) || near(d.payments[month] ?? 0)) return true;
+    if ((name.length >= 3 && nd.includes(name)) || near(d.payments[month] ?? 0, amount)) return true;
   }
   return false;
 }
@@ -44,17 +47,27 @@ export function isTransfer(data: Data, t: { description: string; memo?: string }
 export function collectSpends(data: Data): Spend[] {
   const out: Spend[] = [];
   for (const b of data.bills) {
-    for (const it of b.items) {
-      if (it.amount <= 0 || it.installment) continue;
-      out.push({ month: b.dueMonth, description: it.description, amount: it.amount, category: it.category ?? categorize(it.description), source: 'cartao' });
-    }
+    b.items.forEach((it, index) => {
+      if (it.amount <= 0 || it.installment) return;
+      out.push({ month: b.dueMonth, description: it.description, amount: it.amount, category: it.category ?? categorize(it.description), source: 'cartao', oneOff: it.oneOff, ref: { kind: 'bill', id: b.id, index } });
+    });
   }
   const ignored = new Set(data.accounts.filter((a) => a.ignoreSpending).map((a) => a.id));
-  for (const t of data.txns) {
-    if (t.amount >= 0 || ignored.has(t.accountId) || isTransfer(data, t)) continue;
+  const cands = data.txns.filter((t) => t.amount < 0 && !ignored.has(t.accountId) && !isTransfer(data, t));
+  // estabelecimento que bateu com conta fixa em 2+ meses: todas as cobranças dele são da conta fixa
+  const fixedMonths = new Map<string, Set<Month>>();
+  for (const t of cands) {
+    const m = t.date.slice(0, 7);
+    if (isFixedMatch(data, m, t.description, -t.amount)) {
+      const k = merchantKey(t.description);
+      fixedMonths.set(k, (fixedMonths.get(k) ?? new Set()).add(m));
+    }
+  }
+  for (const t of cands) {
     const month = t.date.slice(0, 7);
-    if (isFixedMatch(data, month, t.description, -t.amount)) continue;
-    out.push({ month, description: t.description, amount: -t.amount, category: t.category ?? categorize(t.description, t.memo), source: 'conta' });
+    const k = merchantKey(t.description);
+    if ((fixedMonths.get(k)?.size ?? 0) >= 2 || isFixedMatch(data, month, t.description, -t.amount)) continue;
+    out.push({ month, description: t.description, amount: -t.amount, category: t.category ?? categorize(t.description, t.memo), source: 'conta', oneOff: t.oneOff, ref: { kind: 'txn', id: t.id } });
   }
   return out;
 }
@@ -77,7 +90,7 @@ export function dayToDayAverage(data: Data, today: Date): DayToDay {
   const mc = completeMonths(data, 'cartao', today);
   const mt = completeMonths(data, 'conta', today);
   const avg = (src: 'cartao' | 'conta', ms: Month[]) =>
-    ms.length ? Math.round(spends.filter((s) => s.source === src && ms.includes(s.month)).reduce((a, s) => a + s.amount, 0) / ms.length) : 0;
+    ms.length ? Math.round(spends.filter((s) => s.source === src && !s.oneOff && ms.includes(s.month)).reduce((a, s) => a + s.amount, 0) / ms.length) : 0;
   const cartao = avg('cartao', mc);
   const conta = avg('conta', mt);
   return { cartao, conta, total: cartao + conta, months: { cartao: mc, conta: mt } };
@@ -164,4 +177,12 @@ function subKey(desc: string) {
 
 export function prettyName(desc: string): string {
   return niceName(desc.replace(/\b\d{1,2}\s?\/\s?\d{1,2}\b/g, '').replace(/\s+/g, ' ').trim());
+}
+
+/** Itens que formam a média do dia a dia (para mostrar e deixar tirar o que é pontual) */
+export function dayToDayItems(data: Data, today: Date): { items: Spend[]; months: { cartao: Month[]; conta: Month[] } } {
+  const mc = completeMonths(data, 'cartao', today);
+  const mt = completeMonths(data, 'conta', today);
+  const items = collectSpends(data).filter((s) => (s.source === 'cartao' ? mc : mt).includes(s.month));
+  return { items: items.sort((a, b) => b.amount - a.amount), months: { cartao: mc, conta: mt } };
 }

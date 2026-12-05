@@ -52,6 +52,8 @@ export interface Recurring {
   until?: Month;
   /** valor diferente em meses específicos */
   overrides: Record<Month, Cents>;
+  /** como aparece no extrato (chave do estabelecimento), para nunca contar de novo como dia a dia */
+  match?: string;
 }
 
 /** Dívida com valor que pode mudar a cada mês (financiamento, empréstimo, acordo). */
@@ -70,6 +72,8 @@ export interface BillItem {
   amount: Cents; // positivo = compra; negativo = estorno/crédito
   installment?: { n: number; of: number };
   category?: string;
+  /** compra pontual: não entra na média do dia a dia */
+  oneOff?: boolean;
 }
 
 export interface CardBill {
@@ -96,6 +100,8 @@ export interface Txn {
   category?: string;
   /** tipo informado pelo banco (ex.: "PIX ENVIADO", "PAGAMENTO DE BOLETO") */
   memo?: string;
+  /** compra pontual: não entra na média do dia a dia */
+  oneOff?: boolean;
 }
 
 /** Compra parcelada planejada/salva pelo simulador */

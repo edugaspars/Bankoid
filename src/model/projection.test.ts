@@ -147,3 +147,18 @@ describe('saldo pelo extrato mais recente', () => {
     expect(d2.accounts[0].balance).toBe(5000);
   });
 });
+
+describe('conta fixa renomeada não volta como dia a dia', () => {
+  it('matches by amount even before the bill was registered, and by merchant', () => {
+    const d = base();
+    d.recurring.push({ id: 'z', name: 'Igreja', type: 'saida', amount: 47666, day: 1, from: '2026-12', overrides: {} });
+    d.txns = [
+      { id: '1', accountId: 'a', date: '2026-09-01', description: 'XYZ', amount: -47613, key: '1' },
+      { id: '2', accountId: 'a', date: '2026-10-01', description: 'XYZ', amount: -49186, key: '2' },
+      { id: '3', accountId: 'a', date: '2026-11-01', description: 'XYZ', amount: -47666, key: '3' },
+      { id: '4', accountId: 'a', date: '2026-11-12', description: 'PADARIA', amount: -3000, key: '4' },
+    ];
+    const rows = project(d, { today: new Date(2026, 11, 5), months: 2 });
+    expect(rows[1].diaADia).toBe(1000);
+  });
+});

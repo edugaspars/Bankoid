@@ -61,7 +61,13 @@ export function commit(d: Data, p: Prepared, opts: { accountId: string; status?:
       if (doc.dueDate) card.dueDay = +doc.dueDate.slice(8, 10);
     }
     const dueMonth = doc.dueDate?.slice(0, 7) ?? addMonths(monthOf(new Date()), 1);
-    const items: BillItem[] = doc.lines.map((l, i) => ({ ...l, category: opts.categories?.[i] ?? categorize(l.description) }));
+    // reimportar a mesma fatura mantém o que você marcou como "pontual"
+    const old = d.bills.find((b) => b.cardId === card.id && b.dueMonth === dueMonth);
+    const kept = new Set((old?.items ?? []).filter((i) => i.oneOff).map((i) => `${i.date}|${i.amount}|${i.description}`));
+    const items: BillItem[] = doc.lines.map((l, i) => ({
+      ...l, category: opts.categories?.[i] ?? categorize(l.description),
+      ...(kept.has(`${l.date}|${l.amount}|${l.description}`) ? { oneOff: true } : {}),
+    }));
     const bill: CardBill = {
       id: p.replacesBill?.id ?? uid(), cardId: card.id, dueMonth,
       status: opts.status ?? 'fechada', total: doc.total ?? items.reduce((a, i) => a + i.amount, 0),
@@ -87,7 +93,7 @@ export function commit(d: Data, p: Prepared, opts: { accountId: string; status?:
   }
 }
 
-export interface RecurringSuggestion { name: string; type: 'entrada' | 'saida'; amount: Cents; day: number; months: number; key: string }
+export interface RecurringSuggestion { name: string; type: 'entrada' | 'saida'; amount: Cents; day: number; months: number; key: string; match?: string }
 
 /**
  * Procura entradas e saídas que se repetem no extrato (salário, dízimo, boletos).
@@ -124,13 +130,13 @@ export function suggestRecurring(data: Data, today = new Date()): RecurringSugge
     const name = /salario/i.test(latest.desc) ? 'Salário' : prettyName(latest.desc);
     if (data.recurring.some((r) => merchantKey(r.name) === merchantKey(name) || r.name === name)) continue;
     if (data.debts.some((d) => sameThing(d.name, name))) continue;
-    out.push({ name, type: g.type, amount, day: days[Math.floor(days.length / 2)], months: g.byMonth.size, key });
+    out.push({ name, type: g.type, amount, day: days[Math.floor(days.length / 2)], months: g.byMonth.size, key, match: merchantKey(latest.desc) });
   }
   return out.sort((a, b) => (a.type === b.type ? b.amount - a.amount : a.type === 'entrada' ? -1 : 1));
 }
 
 export function suggestionToRecurring(s: RecurringSuggestion, today = new Date()): Recurring {
-  return { id: uid(), name: s.name, type: s.type, amount: s.amount, day: s.day, from: monthOf(today), overrides: {} };
+  return { id: uid(), name: s.name, type: s.type, amount: s.amount, day: s.day, from: monthOf(today), overrides: {}, match: s.match };
 }
 
 /** Nomes que se referem à mesma coisa (ex.: "Construtora" e "Construtora Exemplo Empreendimentos") */

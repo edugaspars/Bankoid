@@ -9,6 +9,7 @@ import { Top } from '../ui/Top';
 import { Seg } from '../ui/kit';
 import { ICard, IChevron, IPlus } from '../ui/icons';
 import { SimSheet } from './SimSheet';
+import { DayToDaySheet } from './DayToDaySheet';
 import { RecurringSheet } from './RecurringSheet';
 import { DebtSheet } from './DebtSheet';
 import { recurringAmount } from '../model/recurring';
@@ -39,7 +40,7 @@ export function Projection({ go }: { go: (r: Route) => void }) {
   const rows = useMemo(() => project(data, { today }), [data]);
   const avg = useMemo(() => dayToDayAverage(data, today), [data]);
   const [sel, setSel] = useState(0);
-  const [sheet, setSheet] = useState<null | 'sim' | { r?: Recurring; type?: 'entrada' | 'saida' } | { d?: Debt }>(null);
+  const [sheet, setSheet] = useState<null | 'sim' | 'dd' | { r?: Recurring; type?: 'entrada' | 'saida' } | { d?: Debt }>(null);
   const p = rows[sel];
 
   const sobra = (r: MonthProjection) => (mode === 'diaadia' ? r.sobraComDiaADia : r.sobraFixos);
@@ -57,7 +58,7 @@ export function Projection({ go }: { go: (r: Route) => void }) {
         {mode === 'contas'
           ? 'Sem gastos do dia a dia (mercado, delivery...).'
           : avg.total
-            ? `Inclui ${brl(avg.total)}/mês de dia a dia (média de 3 meses).`
+            ? <>Inclui {brl(avg.total)}/mês de dia a dia (média de 3 meses). <button class="blue" style={{ border: 0, background: 'none', padding: 0, font: 'inherit', fontWeight: 600 }} onClick={() => setSheet('dd')}>Ver o que entra</button></>
             : 'Importe extratos e faturas para calcular a média do dia a dia.'}
       </p>
 
@@ -98,7 +99,7 @@ export function Projection({ go }: { go: (r: Route) => void }) {
               </div>
             ))}
             {mode === 'diaadia' && p.diaADia > 0 && (
-              <div class="row"><div class="grow">Dia a dia (média)</div><span class="val">{brlSigned(-p.diaADia)}</span></div>
+              <button class="row" onClick={() => setSheet('dd')}><div class="grow">Dia a dia (média)<div class="small blue">Ver o que entra</div></div><span class="val">{brlSigned(-p.diaADia)}</span><IChevron /></button>
             )}
             <div class="row" style={{ fontWeight: 700 }}>
               <div class="grow">Sobra</div><span class="val">{brl(sobra(p))}</span>
@@ -145,8 +146,9 @@ export function Projection({ go }: { go: (r: Route) => void }) {
       </div>
 
       {sheet === 'sim' && <SimSheet onClose={() => setSheet(null)} />}
-      {sheet && sheet !== 'sim' && ('r' in sheet || 'type' in sheet) && <RecurringSheet item={(sheet as { r?: Recurring }).r} type={(sheet as { type?: 'entrada' | 'saida' }).type} onClose={() => setSheet(null)} />}
-      {sheet && sheet !== 'sim' && 'd' in sheet && <DebtSheet debt={sheet.d} onClose={() => setSheet(null)} />}
+      {sheet === 'dd' && <DayToDaySheet onClose={() => setSheet(null)} />}
+      {sheet && sheet !== 'sim' && sheet !== 'dd' && ('r' in sheet || 'type' in sheet) && <RecurringSheet item={(sheet as { r?: Recurring }).r} type={(sheet as { type?: 'entrada' | 'saida' }).type} onClose={() => setSheet(null)} />}
+      {sheet && sheet !== 'sim' && sheet !== 'dd' && 'd' in sheet && <DebtSheet debt={sheet.d} onClose={() => setSheet(null)} />}
     </>
   );
 }

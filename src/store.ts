@@ -16,7 +16,10 @@ export async function loadStore(): Promise<void> {
 
 function migrate(d: Data): Data {
   const e = emptyData();
-  return { ...e, ...d, settings: { ...e.settings, ...d.settings } };
+  const out = { ...e, ...d, settings: { ...e.settings, ...d.settings } };
+  // conta da Caixa é só para pagar o financiamento: saídas dela não são dia a dia
+  for (const a of out.accounts) if (a.ignoreSpending == null && /caixa/i.test(a.name) && a.group === 'corrente') a.ignoreSpending = true;
+  return out;
 }
 
 function emit() {

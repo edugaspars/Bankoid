@@ -10,6 +10,7 @@ import { Empty } from '../ui/kit';
 import { IChevron, IPlus, IWallet } from '../ui/icons';
 import { AccountSheet } from './AccountSheet';
 import { QuickSheet } from './QuickSheet';
+import { EntriesSheet } from './EntriesSheet';
 import { update } from '../store';
 import { formatDate } from '../lib/month';
 import { StatusPill } from './Projection';
@@ -20,6 +21,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
   const data = useData();
   const [edit, setEdit] = useState<Account | 'new' | null>(null);
   const [quick, setQuick] = useState(false);
+  const [entries, setEntries] = useState(false);
   const sum = (g: AccountGroup) => data.accounts.filter((a) => a.group === g).reduce((s, a) => s + a.balance, 0);
   const total = data.accounts.reduce((s, a) => s + a.balance, 0);
   const groups = (['corrente', 'contas', 'reserva'] as AccountGroup[]).filter((g) => data.accounts.some((a) => a.group === g));
@@ -88,7 +90,10 @@ export function Home({ go }: { go: (r: Route) => void }) {
             </div>
             <p class="small" style={{ textAlign: 'center' }}>Toque num saldo para atualizar</p>
 
-            <button class="btn ghost" onClick={() => setQuick(true)}><IPlus size={18} /> Lançar gasto do dia</button>
+            <div class="stack">
+              <button class="btn ghost" onClick={() => setEntries(true)}>Ver lançamentos</button>
+              <button class="btn ghost" onClick={() => setQuick(true)}><IPlus size={18} /> Lançar gasto do dia</button>
+            </div>
             {data.pending.length > 0 && (
               <>
                 <div class="section-title">Lançados à mão</div>
@@ -114,6 +119,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
           </div>
         </div>
       )}
+      {entries && <EntriesSheet onClose={() => setEntries(false)} />}
       {quick && <QuickSheet onClose={() => setQuick(false)} />}
       {edit && <AccountSheet account={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} />}
     </>
