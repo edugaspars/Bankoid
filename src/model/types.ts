@@ -144,6 +144,8 @@ export interface Data {
   plans: Plan[];
   pending: Pending[];
   settings: Settings;
+  /** arquivos de "ajustes sugeridos" já aplicados ou descartados (id do arquivo no Drive e id interno), para não aparecerem de novo */
+  adjustDone?: string[];
   /** ISO datetime da última alteração (usado na sincronização) */
   updatedAt: string;
 }
