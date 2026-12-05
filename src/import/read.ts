@@ -54,15 +54,19 @@ export async function readFile(file: File, onProgress?: (p: number) => void): Pr
       if (!doc.lines.length) return { type: 'error', message: 'Não reconheci lançamentos nesse PDF.' };
       return { type: 'doc', doc, source: 'pdf' };
     }
-    if (file.type.startsWith('image/')) {
+    if (file.type.startsWith('image/') || /\.(jpe?g|png|webp|heic)$/.test(name)) {
       const text = await ocr(file, onProgress);
       const doc = isItauScreenshot(text) ? parseItauScreenshot(text) : parseText(text);
-      if (!doc.lines.length) return { type: 'error', message: 'Não consegui ler lançamentos nesse print. Tente um print mais nítido, sem cortar a tela.' };
+      if (!doc.lines.length) {
+        const kind = isItauScreenshot(text) ? 'Achei a fatura do Itaú, mas nenhum lançamento' : text.trim().length < 20 ? 'Não achei texto na imagem' : 'Não reconheci como fatura do Itaú';
+        return { type: 'error', message: `${kind}. Tente um print inteiro da tela da fatura, sem cortar.` };
+      }
       return { type: 'doc', doc, source: 'imagem' };
     }
     return { type: 'error', message: 'Formato não suportado. Use PDF, imagem ou planilha .xlsx.' };
   } catch (e) {
     console.error(e);
-    return { type: 'error', message: 'Não consegui abrir esse arquivo.' };
+    const why = e instanceof Error ? e.message : String(e);
+    return { type: 'error', message: `Não consegui abrir esse arquivo. (${why.slice(0, 90)})` };
   }
 }
