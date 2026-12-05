@@ -162,3 +162,18 @@ describe('conta fixa renomeada não volta como dia a dia', () => {
     expect(rows[1].diaADia).toBe(1000);
   });
 });
+
+describe('parcelas futuras do cartão', () => {
+  it('usa a lista da fatura MAIS RECENTE, não da mais antiga', () => {
+    const bill = (dueMonth: string, upcoming: { amount: number; n: number; of: number }[]) => ({
+      id: dueMonth, cardId: 'c', dueMonth, status: 'fechada' as const, total: 100000, items: [], importedAt: '',
+      upcoming: upcoming.map((u) => ({ date: '2026-01-01', description: 'X', amount: u.amount, installment: { n: u.n, of: u.of } })),
+    });
+    const old = bill('2026-09', [{ amount: 10000, n: 6, of: 10 }]);
+    const recent = bill('2026-12', [{ amount: 10000, n: 9, of: 10 }, { amount: 20000, n: 2, of: 10 }]);
+    const m = cardByMonth([recent, old], ['2027-01', '2027-02', '2027-03']);
+    expect(m.get('2027-01')).toBe(30000);
+    expect(m.get('2027-02')).toBe(30000);
+    expect(m.get('2027-03')).toBe(20000);
+  });
+});

@@ -43,7 +43,9 @@ export function cardByMonth(bills: CardBill[], months: Month[]): Map<Month, Cent
   }
   for (const list of byCard.values()) {
     const known = new Map(list.map((b) => [b.dueMonth, b]));
-    const latest = [...list].sort((a, b) => monthDiff(b.dueMonth, a.dueMonth))[0];
+    // base = fatura mais recente que traz a lista do banco de parcelas futuras (senão, a mais recente)
+    const byNewest = [...list].sort((a, b) => b.dueMonth.localeCompare(a.dueMonth));
+    const latest = byNewest.find((b) => b.upcoming?.length) ?? byNewest[0];
     const future = new Map<Month, Cents>();
     if (latest.upcoming?.length) {
       // lista oficial do banco: n = número da parcela na próxima fatura
