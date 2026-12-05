@@ -36,3 +36,6 @@ Início (`Home`), Projeção (`Projection`, `SimSheet`, `DayToDaySheet`), Econom
 
 ## Estado e sync
 `src/store.ts` (estado único, `update(fn)`, `migrate()` para dados antigos), `src/sync/drive.ts` (OAuth no navegador, arquivo `bankoid.json` no appDataFolder, o mais recente vence, backup local antes de trocar).
+
+## Ajustes sugeridos
+Um assistente pode propor mudanças nos dados criando `bankoid-ajustes*.json` no Drive do usuário; o app valida, mostra antes/depois e só aplica com toque. Formato e passo a passo: `docs/AJUSTES.md`. Código: `src/adjust/ops.ts`.

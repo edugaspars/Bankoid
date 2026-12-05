@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
 import type { Route } from '../app';
 import { getData, replaceAll, update, useData } from '../store';
-import { disconnect, login, sendDiagnostic, syncNow, useDiag, useSync } from '../sync/drive';
+import { checkAdjustments, disconnect, login, sendDiagnostic, syncNow, useAdjust, useDiag, useSync } from '../sync/drive';
+import { AdjustSheet } from './AdjustSheet';
 import { Top } from '../ui/Top';
 import { Seg, Sheet, TextInput } from '../ui/kit';
 import { ICloud } from '../ui/icons';
@@ -11,6 +12,8 @@ export function Settings({ go }: { go: (r: Route) => void }) {
   const data = useData();
   const sync = useSync();
   const diag = useDiag();
+  const adj = useAdjust();
+  const [adjOpen, setAdjOpen] = useState(false);
   const [card, setCard] = useState(false);
   const [wipe, setWipe] = useState(false);
 
@@ -82,10 +85,22 @@ export function Settings({ go }: { go: (r: Route) => void }) {
             </div>
           </button>
         )}
+        {sync.available && (
+          <button class="row" disabled={adj.state === 'checking'} onClick={() => (adj.pending.length ? setAdjOpen(true) : checkAdjustments())}>
+            <div class="grow">
+              <div style={{ fontWeight: 600 }}>Ajustes sugeridos{adj.pending.length ? ` (${adj.pending.length})` : ''}</div>
+              <div class="small">
+                {adj.state === 'checking' ? 'Procurando no Drive...' : adj.state === 'erro' ? 'Não deu certo. Tente de novo.'
+                  : adj.pending.length ? 'Toque para conferir e aplicar' : adj.state === 'ok' ? 'Nenhum novo. Toque para procurar de novo.' : 'Procurar no seu Drive (só leitura)'}
+              </div>
+            </div>
+          </button>
+        )}
         <button class="row red" onClick={() => setWipe(true)}><div class="grow" style={{ fontWeight: 600 }}>Apagar tudo deste aparelho</div></button>
       </div>
       <p class="small" style={{ textAlign: 'center' }}>Bankoid · sem anúncios, sem IA, sem servidor</p>
 
+      {adjOpen && <AdjustSheet items={adj.pending} onClose={() => setAdjOpen(false)} />}
       {card && <CardSheet onClose={() => setCard(false)} />}
       {wipe && (
         <Sheet title="Apagar tudo?" onClose={() => setWipe(false)}>

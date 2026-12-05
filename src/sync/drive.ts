@@ -3,6 +3,7 @@ import { GOOGLE_CLIENT_ID } from '../config';
 import { getData, onChange, replaceAll } from '../store';
 import { idbSet } from '../lib/idb';
 import type { Data } from '../model/types';
+import { LIMITS, parseAdjustFile } from '../adjust/ops';
 
 /**
  * Sincronização com o Google Drive do próprio usuário.
@@ -16,7 +17,10 @@ const FILE = 'bankoid.json';
 const DIAG_SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const DIAG_FOLDER = 'Bankoid';
 const DIAG_FILE = 'bankoid-diagnostico.json';
-const LS = { connected: 'bk.connected', synced: 'bk.syncedAt', token: 'bk.token', diag: 'bk.diagAt', diagPending: 'bk.diagPending' };
+/** Só para "Ajustes sugeridos": leitura (sem escrita) para achar o arquivo bankoid-ajustes*.json que outra ferramenta criou no seu Drive. */
+const READ_SCOPE = 'https://www.googleapis.com/auth/drive.readonly';
+const ADJ_PREFIX = 'bankoid-ajustes';
+const LS = { adjPending: 'bk.adjPending', connected: 'bk.connected', synced: 'bk.syncedAt', token: 'bk.token', diag: 'bk.diagAt', diagPending: 'bk.diagPending' };
 
 export type SyncState = 'off' | 'login' | 'syncing' | 'ok' | 'erro';
 let state: SyncState = 'off';
@@ -69,6 +73,7 @@ function readRedirect(): boolean {
   } else if (p.get('error')) {
     set('login');
     sessionStorage.removeItem(LS.diagPending);
+    sessionStorage.removeItem(LS.adjPending);
   }
   history.replaceState(null, '', `${location.pathname}#${route}`);
   return true;
@@ -172,6 +177,58 @@ export async function sendDiagnostic(): Promise<void> {
   }
 }
 
+// ---------- Ajustes sugeridos ----------
+
+export interface FoundAdjust { fileId: string; name: string; modifiedTime: string; result: ReturnType<typeof parseAdjustFile> }
+export type AdjState = 'idle' | 'checking' | 'ok' | 'erro';
+let adjState: AdjState = 'idle';
+let adjFound: FoundAdjust[] = [];
+const setAdj = (s: AdjState) => { adjState = s; subs.forEach((f) => f()); };
+export function useAdjust() {
+  const [, f] = useState(0);
+  useEffect(() => { const l = () => f((x) => x + 1); subs.add(l); return () => { subs.delete(l); }; }, []);
+  const done = new Set(getData().adjustDone ?? []);
+  const pending = adjFound.filter((a) => !done.has(a.fileId) && !(a.result.ok && done.has(`id:${a.result.file.id}`)));
+  return { state: adjState, pending, canRead: (tokenRec()?.scope ?? '').includes(READ_SCOPE) };
+}
+
+/**
+ * Procura arquivos "bankoid-ajustes*.json" no seu Drive (só lê; nunca altera nada lá).
+ * Pede a permissão de leitura só na primeira vez. silent = não abre a tela do Google.
+ */
+export async function checkAdjustments(silent = false): Promise<void> {
+  const t = tokenRec();
+  if (!t || !(t.scope ?? '').includes(READ_SCOPE)) {
+    if (silent) return;
+    sessionStorage.setItem(LS.adjPending, '1');
+    login(false, READ_SCOPE);
+    return;
+  }
+  sessionStorage.removeItem(LS.adjPending);
+  setAdj('checking');
+  try {
+    const q = `name contains '${ADJ_PREFIX}' and trashed=false and mimeType != 'application/vnd.google-apps.folder'`;
+    const r = await api(`/drive/v3/files?q=${encodeURIComponent(q)}&orderBy=createdTime&pageSize=20&fields=files(id,name,size,mimeType,modifiedTime)`);
+    const files: { id: string; name: string; size?: string; mimeType: string; modifiedTime: string }[] = (await r.json()).files ?? [];
+    const done = new Set(getData().adjustDone ?? []);
+    const out: FoundAdjust[] = [];
+    for (const f of files) {
+      if (!f.name.startsWith(ADJ_PREFIX) || done.has(f.id)) continue;
+      if (Number(f.size ?? 0) > LIMITS.bytes) { out.push({ fileId: f.id, name: f.name, modifiedTime: f.modifiedTime, result: { ok: false, error: 'arquivo grande demais' } }); continue; }
+      let text: string;
+      if (f.mimeType === 'application/vnd.google-apps.document') text = await (await api(`/drive/v3/files/${f.id}/export?mimeType=text/plain`)).text();
+      else if (f.mimeType.startsWith('application/vnd.google-apps')) continue;
+      else text = await (await api(`/drive/v3/files/${f.id}?alt=media`)).text();
+      out.push({ fileId: f.id, name: f.name, modifiedTime: f.modifiedTime, result: parseAdjustFile(text) });
+    }
+    adjFound = out;
+    setAdj('ok');
+  } catch (e) {
+    console.error('ajustes', e);
+    setAdj('erro');
+  }
+}
+
 let timer: number | undefined;
 export function initSync() {
   if (!GOOGLE_CLIENT_ID) return;
@@ -185,6 +242,7 @@ export function initSync() {
   }
   syncNow();
   if (sessionStorage.getItem(LS.diagPending)) sendDiagnostic();
+  checkAdjustments(!sessionStorage.getItem(LS.adjPending));
   onChange(() => {
     clearTimeout(timer);
     timer = window.setTimeout(async () => {

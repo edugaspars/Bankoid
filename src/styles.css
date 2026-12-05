@@ -207,3 +207,9 @@ button.row:active { background: var(--bg); }
 .entry .v.pos { color: var(--blue); }
 .seg.wrap { flex-wrap: wrap; }
 .seg.wrap button { flex: 1 1 auto; padding: 10px 12px; }
+.adj-check { flex: none; width: 24px; height: 24px; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; font-size: 14px; font-weight: 800; color: #fff; margin-top: 1px; }
+.adj-check.on { background: var(--blue); border-color: var(--blue); }
+.adj-line { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; margin-top: 3px; }
+.adj-line > span:first-child { white-space: nowrap; }
+.adj-line > span:last-child { margin-left: auto; text-align: right; }
+.banner.info { background: var(--blue-soft); color: var(--blue); }

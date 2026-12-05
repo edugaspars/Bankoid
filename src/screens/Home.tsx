@@ -14,6 +14,8 @@ import { EntriesSheet, entriesByMonth, entrySources } from './EntriesSheet';
 import { update } from '../store';
 import { formatDate } from '../lib/month';
 import { StatusPill } from './Projection';
+import { useAdjust } from '../sync/drive';
+import { AdjustSheet } from './AdjustSheet';
 
 const COLORS: Record<AccountGroup, string> = { corrente: 'var(--g1)', contas: 'var(--g2)', reserva: 'var(--g3)' };
 
@@ -22,6 +24,8 @@ export function Home({ go }: { go: (r: Route) => void }) {
   const [edit, setEdit] = useState<Account | 'new' | null>(null);
   const [quick, setQuick] = useState(false);
   const [entries, setEntries] = useState<string | null>(null);
+  const adj = useAdjust();
+  const [adjOpen, setAdjOpen] = useState(false);
   const sources = entrySources(data);
   const sum = (g: AccountGroup) => data.accounts.filter((a) => a.group === g).reduce((s, a) => s + a.balance, 0);
   const total = data.accounts.reduce((s, a) => s + a.balance, 0);
@@ -43,6 +47,9 @@ export function Home({ go }: { go: (r: Route) => void }) {
       ) : (
         <div class="desk-2">
           <div>
+            {adj.pending.length > 0 && (
+              <div class="banner info">{adj.pending.length === 1 ? 'Há ajustes sugeridos' : `${adj.pending.length} arquivos de ajustes`} <button onClick={() => setAdjOpen(true)}>Conferir</button></div>
+            )}
             {staleDays >= 7 && (
               <div class="banner">Saldos de {staleDays} dias atrás <button onClick={() => go('importar')}>Atualizar</button></div>
             )}
@@ -144,6 +151,7 @@ export function Home({ go }: { go: (r: Route) => void }) {
       )}
       {entries && <EntriesSheet initial={entries} onClose={() => setEntries(null)} />}
       {quick && <QuickSheet onClose={() => setQuick(false)} />}
+      {adjOpen && <AdjustSheet items={adj.pending} onClose={() => setAdjOpen(false)} />}
       {edit && <AccountSheet account={edit === 'new' ? undefined : edit} onClose={() => setEdit(null)} />}
     </>
   );
