@@ -1,0 +1,167 @@
+import type { Cents } from '../lib/money';
+import { monthDiff, type Month } from '../lib/month';
+import { categorize, ESSENTIAL, NO_CUT, normalizeDesc } from './categorize';
+import { recurringAmount } from './recurring';
+import type { Data } from './types';
+import { niceName } from './names';
+
+/**
+ * Um gasto variável (saída) vindo de fatura de cartão ou extrato.
+ * Já exclui tudo que é contado em outro lugar, para nunca duplicar:
+ * - pagamento da fatura no extrato (os itens já vêm da fatura)
+ * - transferências para cofrinho/investimento/conta própria
+ * - contas fixas e dívidas cadastradas (mesmo nome ou mesmo valor no mês)
+ * - parcelas no cartão (já projetadas mês a mês)
+ */
+export interface Spend { month: Month; description: string; amount: Cents; category: string; source: 'cartao' | 'conta' }
+
+export const NOT_SPEND = /itau unibanco holding|fatura paga|pagamento de fatura|resgate|pagamento.*fatura|pag(to)? fatura|fatura cart|pagto cart|itau ?card|cart[aã]o de cr[eé]dito|transf.*mesma titularidade|aplica[cç][aã]o|aplic\b|resgate|rende ?f[aá]cil|cofrinho|poupan[cç]a|invest|cdb|tesouro|pr[oó]pria|mesma titularidade|entre contas/i;
+
+export function isFixedMatch(data: Data, month: Month, description: string, amount: Cents): boolean {
+  const nd = normalizeDesc(description);
+  const near = (v: Cents) => v > 0 && Math.abs(v - amount) <= Math.max(100, v * 0.02);
+  for (const r of data.recurring) {
+    if (r.type !== 'saida') continue;
+    const v = recurringAmount(r, month);
+    const name = normalizeDesc(r.name);
+    if ((name.length >= 3 && nd.includes(name)) || near(v)) return true;
+  }
+  for (const d of data.debts) {
+    const name = normalizeDesc(d.name);
+    if ((name.length >= 3 && nd.includes(name)) || near(d.payments[month] ?? 0)) return true;
+  }
+  return false;
+}
+
+/** Movimentação que não é gasto: fatura, cofrinho, investimento, transferência para si mesmo */
+export function isTransfer(data: Data, t: { description: string; memo?: string }): boolean {
+  const text = `${t.memo ?? ''} ${t.description}`;
+  if (NOT_SPEND.test(text)) return true;
+  const owner = data.settings.ownerName ? normalizeDesc(data.settings.ownerName).split(' ').slice(0, 2).join(' ') : '';
+  return !!owner && owner.length > 4 && normalizeDesc(t.description).startsWith(owner);
+}
+
+export function collectSpends(data: Data): Spend[] {
+  const out: Spend[] = [];
+  for (const b of data.bills) {
+    for (const it of b.items) {
+      if (it.amount <= 0 || it.installment) continue;
+      out.push({ month: b.dueMonth, description: it.description, amount: it.amount, category: it.category ?? categorize(it.description), source: 'cartao' });
+    }
+  }
+  const ignored = new Set(data.accounts.filter((a) => a.ignoreSpending).map((a) => a.id));
+  for (const t of data.txns) {
+    if (t.amount >= 0 || ignored.has(t.accountId) || isTransfer(data, t)) continue;
+    const month = t.date.slice(0, 7);
+    if (isFixedMatch(data, month, t.description, -t.amount)) continue;
+    out.push({ month, description: t.description, amount: -t.amount, category: t.category ?? categorize(t.description, t.memo), source: 'conta' });
+  }
+  return out;
+}
+
+/** Meses completos com dados de cada fonte (ignora fatura aberta e o mês corrente do extrato) */
+export function completeMonths(data: Data, source: 'cartao' | 'conta', today: Date): Month[] {
+  const cur = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
+  const ignored = new Set(data.accounts.filter((a) => a.ignoreSpending).map((a) => a.id));
+  const ms = source === 'cartao'
+    ? data.bills.filter((b) => b.status === 'fechada').map((b) => b.dueMonth)
+    : data.txns.filter((t) => !ignored.has(t.accountId)).map((t) => t.date.slice(0, 7)).filter((m) => monthDiff(m, cur) > 0);
+  return [...new Set(ms)].sort().slice(-3);
+}
+
+export interface DayToDay { cartao: Cents; conta: Cents; total: Cents; months: { cartao: Month[]; conta: Month[] } }
+
+/** Média do gasto do dia a dia nos últimos 3 meses completos, separada por cartão e conta. */
+export function dayToDayAverage(data: Data, today: Date): DayToDay {
+  const spends = collectSpends(data);
+  const mc = completeMonths(data, 'cartao', today);
+  const mt = completeMonths(data, 'conta', today);
+  const avg = (src: 'cartao' | 'conta', ms: Month[]) =>
+    ms.length ? Math.round(spends.filter((s) => s.source === src && ms.includes(s.month)).reduce((a, s) => a + s.amount, 0) / ms.length) : 0;
+  const cartao = avg('cartao', mc);
+  const conta = avg('conta', mt);
+  return { cartao, conta, total: cartao + conta, months: { cartao: mc, conta: mt } };
+}
+
+export interface Subscription { name: string; monthly: Cents; yearly: Cents; months: number }
+export interface CategorySpend { category: string; monthly: Cents; essential: boolean; noCut: boolean; top: { name: string; monthly: Cents }[] }
+
+export interface SavingsReport {
+  months: Month[];
+  subscriptions: Subscription[];
+  subscriptionsMonthly: Cents;
+  categories: CategorySpend[];
+}
+
+/**
+ * Média mensal dos últimos `window` meses que têm dados.
+ * Assinatura = categoria "Assinaturas" ou mesma cobrança (mesmo estabelecimento, valor parecido) em 2+ meses.
+ */
+export function savingsReport(data: Data, window = 3, today = new Date()): SavingsReport {
+  const spends = collectSpends(data);
+  // só meses completos (sem fatura aberta e sem o mês corrente do extrato), para a média não enganar
+  const mc = completeMonths(data, 'cartao', today);
+  const mt = completeMonths(data, 'conta', today);
+  const months = [...new Set([...mc, ...mt])].sort().slice(-window);
+  const inWin = spends.filter((s) => (s.source === 'cartao' ? mc : mt).includes(s.month) && months.includes(s.month));
+  const nM = Math.max(months.length, 1);
+
+  const byMerchant = new Map<string, Spend[]>();
+  for (const s of inWin) {
+    const k = subKey(s.description);
+    const l = byMerchant.get(k) ?? [];
+    l.push(s);
+    byMerchant.set(k, l);
+  }
+  const subs: Subscription[] = [];
+  const subKeys = new Set<string>();
+  for (const [k, l] of byMerchant) {
+    const ms = new Set(l.map((s) => s.month));
+    const amounts = l.map((s) => s.amount);
+    const min = Math.min(...amounts), max = Math.max(...amounts);
+    const similar = max <= min * 1.15 + 100;
+    const isSubCat = l.some((s) => s.category === 'Assinaturas');
+    // repetição só conta como assinatura no cartão (PIX para pessoas não é assinatura)
+    const recurring = ms.size >= 2 && similar && l.length === ms.size && l.every((s) => s.source === 'cartao');
+    if (isSubCat || recurring) {
+      const latest = [...l].sort((a, b) => monthDiff(b.month, a.month))[0];
+      subs.push({ name: prettyName(latest.description), monthly: latest.amount, yearly: latest.amount * 12, months: ms.size });
+      subKeys.add(k);
+    }
+  }
+  subs.sort((a, b) => b.monthly - a.monthly);
+
+  const byCat = new Map<string, Spend[]>();
+  for (const s of inWin) {
+    if (subKeys.has(subKey(s.description))) continue;
+    const l = byCat.get(s.category) ?? [];
+    l.push(s);
+    byCat.set(s.category, l);
+  }
+  const categories: CategorySpend[] = [...byCat].map(([category, l]) => {
+    const tops = new Map<string, Cents>();
+    for (const s of l) {
+      const name = prettyName(s.description);
+      tops.set(name, (tops.get(name) ?? 0) + s.amount);
+    }
+    return {
+      category,
+      essential: ESSENTIAL.has(category),
+      noCut: NO_CUT.has(category),
+      monthly: Math.round(l.reduce((a, s) => a + s.amount, 0) / nM),
+      top: [...tops].map(([name, v]) => ({ name, monthly: Math.round(v / nM) })).sort((a, b) => b.monthly - a.monthly).slice(0, 3),
+    };
+  });
+  categories.sort((a, b) => Number(a.essential || a.noCut) - Number(b.essential || b.noCut) || b.monthly - a.monthly);
+
+  return { months, subscriptions: subs, subscriptionsMonthly: subs.reduce((a, s) => a + s.monthly, 0), categories };
+}
+
+/** chave de agrupamento: o nome legível (junta "ANTHR OPIC* CLAU DE" e "ANTHROPIC* CLAUDE") */
+function subKey(desc: string) {
+  return prettyName(desc).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+export function prettyName(desc: string): string {
+  return niceName(desc.replace(/\b\d{1,2}\s?\/\s?\d{1,2}\b/g, '').replace(/\s+/g, ' ').trim());
+}

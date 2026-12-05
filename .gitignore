@@ -1,0 +1,10 @@
+node_modules
+dist
+*.local
+samples/
+*.pdf
+*.ofx
+public/ocr
+*.local.test.ts
+vitest.local.config.ts
+*.traineddata
