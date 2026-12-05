@@ -72,7 +72,7 @@ export function displacementMap(w: number, h: number, bezel: number, zoom = 0): 
       let vx = 0, vy = 0;
       if (g.dist > -1 && g.dist < bezel) {
         // aponta para dentro: a borda mostra o que está mais para o centro (lente convexa)
-        const m = sample(1 - Math.max(g.dist, 0) / bezel);
+        const m = sample(Math.max(g.dist, 0) / bezel); // máximo na borda externa, zero (suave) no miolo
         vx = (-g.dx / g.len) * m;
         vy = (-g.dy / g.len) * m;
       }
